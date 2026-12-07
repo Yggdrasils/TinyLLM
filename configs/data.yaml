@@ -1,2 +1,33 @@
-# 数据配置占位：TinyStories revision、来源文件、故事分区、抽样种子、路径与 Token 预算。
-# 当前无可运行配置值；设计基线与填写顺序见根目录 ARCHITECTURE.md。
+dataset:
+  name: TinyStories
+  version: V2-GPT4
+  source: roneneldan/TinyStories
+  revision: null
+
+source:
+  format: delimited_text
+  encoding: utf-8
+  separator: "<|endoftext|>"
+  files:
+    train:
+      path: data/raw/TinyStories/TinyStoriesV2-GPT4-train.txt
+      source_split: train
+    test:
+      path: data/raw/TinyStories/TinyStoriesV2-GPT4-valid.txt
+      source_split: validation
+
+splitting:
+  dev_ratio: 0.01
+
+sampling:
+  train_ratio: 1.0
+  seed: 42
+
+statistics:
+  top_k: 50
+  count_characters: true
+  count_character_pairs: true
+  plot_figures: true
+
+output:
+  directory: data/processed/TinyStories-V2-GPT4

@@ -5,6 +5,7 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 .venv/
+.venv-phase01/
 venv/
 .env
 .env.*
@@ -33,3 +34,4 @@ Thumbs.db
 
 # 本地下载缓存
 .cache/
+TinyStories/

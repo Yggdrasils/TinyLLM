@@ -1,12 +1,12 @@
 # TinyStories 语言模型训练项目：软件架构设计
 
-设计日期：2026-10-28。
+设计日期：2026-10-28；第一阶段实施更新：2026-12-07。
 
 ## 1. 项目目标与当前状态
 
 在 i9-14900HX、RTX 4070 Laptop（8GB 专用显存）、32GB 内存的笔记本上，分阶段实现小型语言模型的完整训练流程。使用 TinyStories 英文短故事，自己训练 Tokenizer、随机初始化模型，并观察预训练与后训练带来的变化。
 
-**本次只建立架构与文件骨架。所有 `.py` 文件只有用途注释；配置文件也只有注释。尚未下载数据、安装训练依赖、实现模型或执行训练。** 文档中出现的模块行为、数据格式、参数和产物均为后续实现约定。文件存在不代表相应功能已完成。
+**第一阶段 Data Preparation 已实现并完成本地全量处理。** 已实现通用文档接口、流式读取、清洗、精确去重、确定性划分与抽样、统计、可视化、JSONL 和成功 Manifest，并通过 98 项测试。Tokenizer、模型、训练、推理及其他配置仍为后续阶段占位；下文相关参数是设计约定，尚未执行训练。
 
 首轮优先完成“数据 → Tokenizer → 预训练 → SFT → DPO → 评估 → 导出”。为了完整学习经典 RLHF，另行实现奖励模型与 PPO；专项训练和可验证奖励保留独立实验入口。各阶段可以单独运行、检查结果和恢复，不需要一开始构建自动执行所有阶段的总流水线。
 
@@ -110,13 +110,13 @@ DPO 与“奖励模型＋PPO”是从 SFT 检查点出发的两条偏好优化�
 | `README.md` | 项目入口与当前实现状态 |
 | `ARCHITECTURE.md` | 本文：整体架构与实现路线 |
 | `.gitignore` | 排除数据、权重、日志、缓存和本地环境 |
-| `requirements.txt` | 依赖说明占位，首次实现时填写与锁定版本 |
-| `configs/` | 11 个阶段/公共配置占位文件 |
+| `requirements.txt` | 已验证的数据准备依赖版本：NumPy、Matplotlib、PyYAML、tqdm、pytest |
+| `configs/` | `data.yaml` 已实现；其他阶段/公共配置仍为占位 |
 | `scripts/` | 16 个阶段入口及包初始化文件 |
 | `llm/` | 核心 Python 包，下分数据、分词、模型、训练、评估、推理、工具 |
-| `tests/README.md` | 后续行为验证清单，目前没有测试实现 |
-| `data/raw/` | 官方原始数据，仅保留目录占位 |
-| `data/processed/` | 故事记录、分区和数据清单 |
+| `tests/` | 第一阶段单元与集成测试、后续行为验证清单 |
+| `data/raw/TinyStories/` | 本地 V2-GPT4 原始文件，只读且不纳入 Git |
+| `data/processed/TinyStories-V2-GPT4/` | 已生成标准化文档、分区、统计图和数据清单 |
 | `data/tokens/` | Token 分片与边界索引 |
 | `data/sft/` | 指令与目标回答 |
 | `data/preferences/` | 偏好对及 DPO 参考概率缓存 |
@@ -125,14 +125,14 @@ DPO 与“奖励模型＋PPO”是从 SFT 检查点出发的两条偏好优化�
 | `runs/` | 每次实验的配置快照、日志、检查点、评估结果 |
 | `exports/` | 选择后的推理制品 |
 
-数据和产物目录只提交 `.gitkeep` 与说明，实际内容由未来实现生成；不向 GitHub 提交语料和权重。`runs/` 下未来按独立 run_id 组织实验，记录父检查点路径和哈希，不覆盖上游阶段。
+数据和产物目录只提交 `.gitkeep` 与说明，实际语料及生成结果由 `.gitignore` 排除；不向 GitHub 提交语料和权重。`runs/` 下未来按独立 run_id 组织实验，记录父检查点路径和哈希，不覆盖上游阶段。
 
 ### 5.1 配置文件
 
-| 文件 | 未来配置内容 |
+| 文件 | 配置内容（除 data.yaml 外均待实现） |
 | --- | --- |
 | `configs/model.yaml` | 模型结构与权重共享 |
-| `configs/data.yaml` | 数据版本、分区、抽样和路径 |
+| `configs/data.yaml` | 已实现：V2-GPT4、本地源、分隔符、分区、抽样、统计、输出路径 |
 | `configs/tokenizer.yaml` | BPE、总词表、特殊 Token、模板版本 |
 | `configs/pretrain.yaml` | 预训练预算、优化器、调度、精度和保存周期 |
 | `configs/sft.yaml` | Base 来源、指令数据和微调参数 |
@@ -143,13 +143,13 @@ DPO 与“奖励模型＋PPO”是从 SFT 检查点出发的两条偏好优化�
 | `configs/evaluate.yaml` | 检查点、数据分区、指标、固定提示 |
 | `configs/generate.yaml` | 推理路径、模板和采样参数 |
 
-`llm/config.py` 后续负责明确的配置合并与校验：公共配置＋当前阶段配置＋显式命令行覆盖，最终结果写入运行目录。路径以项目根目录或显式输出目录为基准，避免依赖启动时的偶然工作目录。
+`llm/config.py` 当前只负责 YAML 加载和相对项目根目录的路径解析。第一阶段设置校验由 `prepare.py` 完成，读取格式校验留在 `sources.py`；没有实现配置继承、合并或通用命令行覆盖。数据入口可选 `--config` 指定另一份 YAML，完整配置写入 Manifest；后续有明确需求再扩展。
 
 ### 5.2 阶段入口
 
 | 文件 | 负责启动的工作 |
 | --- | --- |
-| `scripts/prepare_data.py` | 获取、轻量校验、分区和抽样 |
+| `scripts/prepare_data.py` | 已实现：读取配置、记录本地来源指纹、调用通用流水线 |
 | `scripts/train_tokenizer.py` | 在训练分区学习 BPE |
 | `scripts/tokenize_data.py` | 生成预训练 Token 分片 |
 | `scripts/benchmark.py` | 阶段对应的短时显存与吞吐量基准 |
@@ -170,9 +170,16 @@ DPO 与“奖励模型＋PPO”是从 SFT 检查点出发的两条偏好优化�
 
 | 文件 | 具体职责 |
 | --- | --- |
-| `llm/config.py` | 运行配置、路径和参数检查 |
-| `llm/data/sources.py` | 数据来源、下载/缓存与 revision |
-| `llm/data/prepare.py` | 轻量质量检查、精确去重、抽样和分区 |
+| `llm/config.py` | 已实现：YAML 加载、项目根目录路径解析 |
+| `llm/data/records.py` | 已实现：冻结的 RawDocument 与 Document |
+| `llm/data/sources.py` | 已实现：本地分隔符文本流式读取和读取格式分派 |
+| `llm/data/cleaning.py` | 已实现：统一换行、首尾 strip、空文档判断 |
+| `llm/data/deduplication.py` | 已实现：SHA-256 与有状态去重索引 |
+| `llm/data/splitting.py` | 已实现：内容哈希划分、独立种子哈希抽样 |
+| `llm/data/statistics.py` | 已实现：长度、分位数、字符、熵及文档内字符对 |
+| `llm/data/visualization.py` | 已实现：Train 长度直方图、经验 CDF 和字符频率 PNG |
+| `llm/data/storage.py` | 已实现：标准 JSONL 读写、JSON 报告、文件 SHA-256 |
+| `llm/data/prepare.py` | 已实现：Test 优先、互斥计数、分区、抽样、统计、存储、验证与 Manifest |
 | `llm/data/tokenize.py` | 离线编码、Token 分片和边界索引 |
 | `llm/data/datasets.py` | 各阶段数据读取、采样顺序和恢复位置 |
 | `llm/data/collators.py` | 批处理、单次标签移位、padding 与 mask |
@@ -208,9 +215,11 @@ DPO 与“奖励模型＋PPO”是从 SFT 检查点出发的两条偏好优化�
 
 ### 6.1 来源与划分
 
-首版使用 `roneneldan/TinyStories` 默认版本的 `text` 字段与官方 train/validation 划分。下载时固定具体 revision 和所选文件，写入 manifest；不混入 V2-GPT4 文件后仍沿用旧版本标识。数据页及论文见文末来源。
+首版实际使用 `roneneldan/TinyStories` 的 **V2-GPT4** 本地文本：`data/raw/TinyStories/TinyStoriesV2-GPT4-train.txt` 和 `TinyStoriesV2-GPT4-valid.txt`，以 `<|endoftext|>` 分隔文档，不执行下载。上游 revision 未确认，记录为 `null`，用本地文件大小和 SHA-256 标识真实输入。许可未在本地核实，Manifest 如实记录状态。数据页及论文见文末来源。
 
 仅做轻量处理：编码检查、空故事过滤、空白规范化、精确内容哈希查重、长度统计和抽样。记录处理前后数量与原因；不把这一步扩大为网页抓取或大规模质量评分系统。
+
+数据集差异只存在于读取层。读取器产生 `RawDocument(source_id, text, source_split)`；流水线接收任意文档迭代器，也可直接使用内存数据，不依赖具体数据集或读取格式。普通处理使用函数，去重索引与统计累加使用类。清洗只统一换行和移除首尾空白，保留内部空格、段落、标点和大小写。
 
 - 官方 validation 留作最终测试集合，禁止用于 Tokenizer、训练、挑选检查点或偏好标注训练。
 - 从官方 train 按故事内容哈希确定内部 train/dev，例如 99%/1%；同一精确重复组必须进入相同分区。发现与官方 validation 精确重复的训练候选时，从训练候选中排除并记录。
@@ -220,11 +229,11 @@ DPO 与“奖励模型＋PPO”是从 SFT 检查点出发的两条偏好优化�
 
 ### 6.2 数据记录
 
-以下为字段约定，不是本次已经生成的数据文件：
+标准化文档和 Manifest 已实现并生成；以下其余记录是后续阶段约定：
 
 | 类型 | 最小字段 | 说明 |
 | --- | --- | --- |
-| 故事 | `source_id, text, source_split, split, content_hash` | 保留官方分区和内部用途 |
+| Document | `source_id, text, source_split, split, content_hash` | 已实现；保留原始分区和内部用途 |
 | SFT | `sample_id, source_id, split, prompt, response` | 回答和提示分开保存 |
 | 偏好 | `pair_id, source_id, split, prompt, chosen, rejected, label_source` | 两个回答对应完全相同的提示 |
 | RL 提示 | `prompt_id, source_id, split, prompt` | 可选加入 `constraints` 与奖励规则版本 |
@@ -232,6 +241,12 @@ DPO 与“奖励模型＋PPO”是从 SFT 检查点出发的两条偏好优化�
 | manifest | `revision, files, checksums, seed, counts, fingerprints` | 绑定来源、处理规则与阶段产物 |
 
 多故事派生样本需要记录全部 source_id，并确保全部来源属于同一分区。DPO 缓存另存 `pair_id`、chosen/rejected 回答 log-prob 及完整兼容性指纹。
+
+第一阶段输出为 UTF-8、LF 的 `train.jsonl`、`dev.jsonl`、`test.jsonl`，以及 `statistics.json`、`figures/`、最后原子写入的 `manifest.json`。已有非空目录不覆盖，输出路径不能与原始数据目录重叠。Manifest 记录完整配置、处理规则、来源及输出 SHA-256、程序文件指纹、环境和数量守恒/隔离结果；失败运行没有成功 Manifest，不能交给下游使用。数据指纹由规范化处理规则和三个 JSONL 哈希计算，不包含输出路径或时间戳。
+
+Train 记录详细字符、字符对、熵和长度统计；Dev 只记录基础统计；Test 只记录数量和必要完整性信息。长度使用 Unicode 码点，NumPy 计算精确分位数及总体方差（`ddof=0`），空分区的未定义指标为 `null`。字符熵使用全部字符，字符对不跨文档边界。流式读取本身只保留当前文档，但去重索引、长度序列和频率表仍占用随规模增长的内存。
+
+2026-12-07 全量本地运行得到 Train **2,690,350**、Dev **27,144**、Test **27,630** 篇。Train 候选共 2,717,700 篇，空文档 205、内部重复 1、跨集合重复 0；Test 原始 27,631 篇，空文档 1。默认训练抽样保留全部。实际输出数量、内容哈希、分区隔离和数量守恒均已验证，原始文件前后 SHA-256 一致。数据指纹：`873e96ba33961381546312cbd35e98013aee8e9008c405b63e2e6ccfc1c4e427`。第一阶段 98 项测试通过；运行说明见 README 和 tests/README.md。
 
 ### 6.3 Tokenizer、特殊 Token 与文本边界
 
@@ -333,7 +348,7 @@ PPO 比率的分母是生成该批轨迹时的旧策略概率，不能替换成�
 
 | 顺序 | 主要文件 | 该阶段的完成标准 |
 | --- | --- | --- |
-| 1 | `llm/config.py`、`llm/utils/`、数据准备入口 | 本机环境可用；固定数据版本；小样本分区和 manifest 可复现 |
+| 1（数据准备已完成） | `llm/config.py`、`llm/data/`、数据准备入口 | 98 项测试、独立来源/内存语料测试、指纹复现与本地全量校验通过；`llm/utils/` 保持后续占位 |
 | 2 | Tokenizer 与编码模块 | 编解码/保存重载正确；只使用训练分区学习；Token 分片可读取 |
 | 3 | 模型与 collator | 形状、因果性、移位、mask、共享权重正确；小样本可过拟合 |
 | 4 | engine、optim、checkpoint、benchmark | 单步/累积/精度工作正常；断点恢复通过；获得本机资源实测 |

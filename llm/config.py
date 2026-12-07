@@ -1,2 +1,23 @@
-# 读取并校验模型、数据和训练阶段配置，解析项目内的相对路径。
-# 合并明确指定的配置与命令行覆盖值，并保存本次运行的最终配置；不负责训练。
+"""Load YAML and resolve project-relative paths without stage-specific policy."""
+
+from pathlib import Path
+
+import yaml
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
+def resolve_path(path: str | Path) -> Path:
+    """Resolve relative paths from the repository root, independent of cwd."""
+    path = Path(path)
+    return (path if path.is_absolute() else PROJECT_ROOT / path).resolve()
+
+
+def load_config(path: str | Path) -> dict:
+    """Read one YAML mapping; phase-specific validation belongs to its caller."""
+    with resolve_path(path).open("r", encoding="utf-8") as file:
+        config = yaml.safe_load(file)
+    if not isinstance(config, dict):
+        raise ValueError("Configuration must contain a YAML mapping")
+    return config
