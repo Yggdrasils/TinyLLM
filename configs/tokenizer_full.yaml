@@ -1,0 +1,22 @@
+data:
+  directory: data/processed/TinyStories-V2-GPT4
+  train_ratio: 1.0
+  seed: 42
+
+bpe:
+  vocab_sizes: [4096]
+  min_frequency: 2
+  special_tokens: ["<pad>", "<bos>", "<eos>", "<user>", "<assistant>"]
+  training_batch_size: 1000
+
+evaluation:
+  batch_size: 256
+  context_lengths: [128, 256, 512, 1024]
+  rare_thresholds: [10, 100, 1000]
+  verify_roundtrip: true
+  speed_documents: 2000
+  speed_repeats: 3
+  plot_figures: true
+
+output:
+  directory: artifacts/tokenizer/TinyStories-V2-GPT4/full-v4096-seed42
