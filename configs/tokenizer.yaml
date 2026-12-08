@@ -1,2 +1,22 @@
-# Tokenizer 配置占位：byte-level BPE、8192 总词表目标、特殊 Token 及模板版本。
-# 当前无可运行配置值；设计基线与填写顺序见根目录 ARCHITECTURE.md。
+data:
+  directory: data/processed/TinyStories-V2-GPT4
+  train_ratio: 0.1
+  seed: 42
+
+bpe:
+  vocab_sizes: [1024, 2048, 4096, 8192, 16384]
+  min_frequency: 2
+  special_tokens: ["<pad>", "<bos>", "<eos>", "<user>", "<assistant>"]
+  training_batch_size: 1000
+
+evaluation:
+  batch_size: 256
+  context_lengths: [128, 256, 512, 1024]
+  rare_thresholds: [10, 100, 1000]
+  verify_roundtrip: true
+  speed_documents: 2000
+  speed_repeats: 3
+  plot_figures: true
+
+output:
+  directory: artifacts/tokenizer/TinyStories-V2-GPT4/sweep-r010-seed42

@@ -4,3 +4,5 @@ matplotlib==3.11.2
 PyYAML==6.0.4
 tqdm==4.70.1
 pytest==9.2.0
+# Phase 02: Byte-level BPE, validated in the same Python 3.12 environment.
+tokenizers==0.23.3

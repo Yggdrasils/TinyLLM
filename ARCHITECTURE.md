@@ -1,12 +1,12 @@
 # TinyStories 语言模型训练项目：软件架构设计
 
-设计日期：2026-10-28；第一阶段实施更新：2026-12-07。
+设计日期：2026-10-28；第一阶段实施更新：2026-12-07；第二阶段实施更新：2026-12-08。
 
 ## 1. 项目目标与当前状态
 
 在 i9-14900HX、RTX 4070 Laptop（8GB 专用显存）、32GB 内存的笔记本上，分阶段实现小型语言模型的完整训练流程。使用 TinyStories 英文短故事，自己训练 Tokenizer、随机初始化模型，并观察预训练与后训练带来的变化。
 
-**第一阶段 Data Preparation 已实现并完成本地全量处理。** 已实现通用文档接口、流式读取、清洗、精确去重、确定性划分与抽样、统计、可视化、JSONL 和成功 Manifest，并通过 98 项测试。Tokenizer、模型、训练、推理及其他配置仍为后续阶段占位；下文相关参数是设计约定，尚未执行训练。
+**第一阶段 Data Preparation 已完成本地全量处理；第二阶段 Tokenizer 训练与评价已完成 smoke 与五组 sweep，全部 214 项测试通过（含第一阶段 98 项）。** 第二阶段包括独立教学 BPE、真实 Byte-level BPE、冻结编解码、数学评价、词表对照及可追溯制品。全量复训未执行，最终词表未锁定。全量离线 Token 化划为 Phase 03；模型、训练、推理及其他配置仍为后续阶段占位。下文模型参数仍是设计约定。
 
 首轮优先完成“数据 → Tokenizer → 预训练 → SFT → DPO → 评估 → 导出”。为了完整学习经典 RLHF，另行实现奖励模型与 PPO；专项训练和可验证奖励保留独立实验入口。各阶段可以单独运行、检查结果和恢复，不需要一开始构建自动执行所有阶段的总流水线。
 
@@ -103,18 +103,18 @@ DPO 与“奖励模型＋PPO”是从 SFT 检查点出发的两条偏好优化�
 
 ## 5. 实际目录结构
 
-采用根目录 Python 包布局，避免首版为了 `src/` 布局额外引入安装配置。未来入口按从仓库根目录运行 Python 模块的方式设计；当前没有可用训练命令。
+采用根目录 Python 包布局，避免首版为了 `src/` 布局额外引入安装配置。入口从仓库根目录按 Python 模块运行；当前支持数据准备、教学 BPE、Tokenizer 训练/评价与观察，尚无可用模型训练命令。
 
 | 路径 | 职责与版本管理 |
 | --- | --- |
 | `README.md` | 项目入口与当前实现状态 |
 | `ARCHITECTURE.md` | 本文：整体架构与实现路线 |
 | `.gitignore` | 排除数据、权重、日志、缓存和本地环境 |
-| `requirements.txt` | 已验证的数据准备依赖版本：NumPy、Matplotlib、PyYAML、tqdm、pytest |
-| `configs/` | `data.yaml` 已实现；其他阶段/公共配置仍为占位 |
+| `requirements.txt` | 数据准备依赖及第二阶段新增 `tokenizers==0.23.3`，沿用 Python 3.12.14 环境 |
+| `configs/` | `data.yaml`、`tokenizer.yaml` 已实现；其他阶段/公共配置仍为占位 |
 | `scripts/` | 16 个阶段入口及包初始化文件 |
 | `llm/` | 核心 Python 包，下分数据、分词、模型、训练、评估、推理、工具 |
-| `tests/` | 第一阶段单元与集成测试、后续行为验证清单 |
+| `tests/` | 第一、第二阶段单元与集成测试，后续行为验证清单 |
 | `data/raw/TinyStories/` | 本地 V2-GPT4 原始文件，只读且不纳入 Git |
 | `data/processed/TinyStories-V2-GPT4/` | 已生成标准化文档、分区、统计图和数据清单 |
 | `data/tokens/` | Token 分片与边界索引 |
@@ -150,7 +150,9 @@ DPO 与“奖励模型＋PPO”是从 SFT 检查点出发的两条偏好优化�
 | 文件 | 负责启动的工作 |
 | --- | --- |
 | `scripts/prepare_data.py` | 已实现：读取配置、记录本地来源指纹、调用通用流水线 |
-| `scripts/train_tokenizer.py` | 在训练分区学习 BPE |
+| `scripts/demo_bpe.py` | 打印六轮教学 BPE、完整候选频率与 Rank |
+| `scripts/train_tokenizer.py` | 共享 Train 抽样、训练冻结 BPE 候选、Dev 评价和对照 |
+| `scripts/inspect_tokenizer.py` | 读取冻结制品，观察预分词、Token IDs 和往返 |
 | `scripts/tokenize_data.py` | 生成预训练 Token 分片 |
 | `scripts/benchmark.py` | 阶段对应的短时显存与吞吐量基准 |
 | `scripts/pretrain.py` | 随机初始化预训练或同阶段恢复 |
@@ -184,7 +186,11 @@ DPO 与“奖励模型＋PPO”是从 SFT 检查点出发的两条偏好优化�
 | `llm/data/datasets.py` | 各阶段数据读取、采样顺序和恢复位置 |
 | `llm/data/collators.py` | 批处理、单次标签移位、padding 与 mask |
 | `llm/data/post_training.py` | SFT、偏好对和 RL 提示构造 |
-| `llm/tokenization/tokenizer.py` | BPE 训练、保存、加载和编解码 |
+| `llm/tokenization/bpe_demo.py` | 纯 Python 加权 BPE、确定性并列策略和教学 trace |
+| `llm/tokenization/tokenizer.py` | 真实 Byte-level BPE 训练、保存、加载和冻结编解码 |
+| `llm/tokenization/evaluation.py` | 正文 Token 频率、熵、BPT/CPT、长度、虚拟 EOS 覆盖与计时 |
+| `llm/tokenization/visualization.py` | 从真实指标与完整长度生成候选/对照 PNG |
+| `llm/tokenization/experiment.py` | 校验第一阶段输入、Train 抽样、实验协调和制品指纹 |
 | `llm/tokenization/chat_template.py` | 后训练与推理共用的序列化模板 |
 | `llm/model/config.py` | 网络维度、层数与结构约束 |
 | `llm/model/layers.py` | 注意力、FFN、LayerNorm 和 Block |
@@ -250,7 +256,15 @@ Train 记录详细字符、字符对、熵和长度统计；Dev 只记录基础�
 
 ### 6.3 Tokenizer、特殊 Token 与文本边界
 
-Tokenizer 只在内部 train 分区学习。总词表预留 PAD、BOS、EOS、USER、ASSISTANT 等特殊 Token，并在预训练前固定 ID。后续阶段复用同一份词表，避免新增角色 Token 导致 embedding 尺寸和检查点不兼容；角色 Token 的使用方式主要在 SFT 学习。
+Tokenizer 只在内部 Train 分区学习。总词表固定预留 `<pad>`、`<bos>`、`<eos>`、`<user>`、`<assistant>`，并核对实际 ID 依次为 0–4。后续阶段复用同一份词表，避免新增角色 Token 导致 embedding 尺寸和检查点不兼容；角色 Token 的使用方式主要在 SFT 学习。
+
+第二阶段采用 Hugging Face `tokenizers` Byte-level BPE：无 Normalizer、ByteLevel `add_prefix_space=False`、完整 256 基础字节、无 UNK/dropout/post-processor。`encode()` 只编码正文，不自动添加 BOS/EOS/PAD、不截断或填充；普通正文中出现任一保留字面串会明确报错，结构项使用显式 ID。无保留串的合法 Unicode 正文保证往返，任意生成 ID 序列沿用库的 UTF-8 解码行为。
+
+实验层核对第一阶段 Manifest 及 Train/Dev 大小与 SHA-256；默认对同一 10% Train 子集分别训练 1024/2048/4096/8192/16384 候选，完整 Dev 仅作冻结评价，Test 文件不打开。抽样数量、字节数与有序样本哈希必须一致；流式供给不代表 Rust trainer 恒定内存。smoke 比例 0.001、单候选 1024；全量复训使用新的独立配置与目录。
+
+2026-12-08 已完成 smoke（2,681 篇 Train）和 sweep（268,813 篇 Train、216,243,063 正文字节；27,144 篇 Dev）。五组均达到目标实际词表，Train/Dev 回环率全部为 100%。Dev BPT 依次为 3.1700、3.6773、3.9757、4.0967、4.1157；512 Token 含 EOS 覆盖率依次为 95.50%、97.45%、98.20%、98.44%、98.47%。按固定模型主体估算，4096 的每字节计算成本最低，比 8192 低约 6.2%，可优先考虑全量复训；这不代表实际模型质量最优，也未替用户锁定最终词表。本机设置 8 个 Rayon 线程，sweep 约 465 秒，进程峰值工作集约 327.25 MiB。完整指标、计时、环境、程序指纹、CSV 和图表保存在独立实验目录，见 README。
+
+权威制品为完整 `tokenizer.json`，附 vocab/merges、特殊项映射、两套频率/指标、示例和 PNG。候选及全局 Manifest 最后写入，记录输入数据指纹、训练抽样指纹、实际词表/merge 数、环境/线程配置和产物校验和。不同库版本或重复训练不承诺序列化字节完全一致。评价的正文 Token 频率与熵排除特殊项；EOS 只虚拟计入每篇文档长度和上下文覆盖，Dev CDF 来自完整长度。压缩和近似计算成本只能辅助下一阶段选择，不能代替模型质量评价。
 
 保存 Tokenizer 本体、特殊 Token 映射、训练数据指纹和模板版本。原始数据中的故事结束分隔符需按实际载入格式解析，避免同时作为普通文本和 EOS 重复编码。
 
@@ -349,7 +363,8 @@ PPO 比率的分母是生成该批轨迹时的旧策略概率，不能替换成�
 | 顺序 | 主要文件 | 该阶段的完成标准 |
 | --- | --- | --- |
 | 1（数据准备已完成） | `llm/config.py`、`llm/data/`、数据准备入口 | 98 项测试、独立来源/内存语料测试、指纹复现与本地全量校验通过；`llm/utils/` 保持后续占位 |
-| 2 | Tokenizer 与编码模块 | 编解码/保存重载正确；只使用训练分区学习；Token 分片可读取 |
+| 2（smoke/sweep 已完成） | 教学 BPE、真实 Tokenizer、评价与对照实验 | 六轮数学基线、冻结编解码/保存重载、Train/Dev 隔离；五组产物与全局 Manifest 校验通过，214 项测试通过；全量复训待选择 |
+| 2 后续：Phase 03 | `llm/data/tokenize.py`、`scripts/tokenize_data.py` | 使用选定冻结 Tokenizer 离线生成可读取的 Token 分片与边界索引；当前保留占位 |
 | 3 | 模型与 collator | 形状、因果性、移位、mask、共享权重正确；小样本可过拟合 |
 | 4 | engine、optim、checkpoint、benchmark | 单步/累积/精度工作正常；断点恢复通过；获得本机资源实测 |
 | 5 | pretrain 与基本生成/评估 | 完成小预算预训练；有 Base 检查点、开发曲线和固定提示样例 |
@@ -361,7 +376,7 @@ PPO 比率的分母是生成该批轨迹时的旧策略概率，不能替换成�
 
 扩展路线完成后重新执行评估与导出。各阶段可根据实际学习进度调整粒度；无需一次性实现全部文件。具体行为验证清单见 [tests/README.md](tests/README.md)。
 
-计划以 PyTorch 编写模型与训练流程，借助 datasets 获取语料、tokenizers 学习 BPE、NumPy 处理分片、PyYAML 读取配置。首次实现时核对当前版本和本机 CUDA/驱动兼容性，再填写依赖清单；本次不锁定未经运行验证的版本。
+当前数据准备及 Tokenizer 阶段以 CPU 运行，使用 NumPy、Matplotlib、PyYAML、tqdm、pytest 和新增 `tokenizers==0.23.3`。沿用 `.venv-phase01` 的 Python 3.12.14，不引入 PyTorch、Transformers 或 datasets。未来实现模型训练时再核对 CUDA/驱动兼容性并添加所需依赖。第二阶段细节见 [实施方案](docs/TinyLLM_Phase02_Tokenizer_v1.0.md)。
 
 ## 12. 原始资料
 
